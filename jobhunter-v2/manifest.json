@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "JobHunter \u2014 Smart Visa Filter",
+  "version": "2.5.0",
+  "description": "Analyses any job page in real-time. Shows match %, visa status, auto-fills and applies.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "sidePanel",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.linkedin.com/*",
+    "https://indeed.com/*",
+    "https://www.indeed.com/*",
+    "https://au.indeed.com/*",
+    "https://www.seek.com.au/*",
+    "https://www.seek.co.nz/*",
+    "https://www.glassdoor.com/*",
+    "https://*.greenhouse.io/*",
+    "https://*.lever.co/*",
+    "https://*.workday.com/*",
+    "https://*.myworkdayjobs.com/*",
+    "https://*.ashbyhq.com/*",
+    "https://*.smartrecruiters.com/*",
+    "https://*.bamboohr.com/*",
+    "https://*.jobvite.com/*",
+    "https://*.taleo.net/*"
+  ],
+  "background": {
+    "service_worker": "background/worker.js"
+  },
+  "side_panel": {
+    "default_path": "panel/panel.html"
+  },
+  "action": {
+    "default_title": "Toggle JobHunter",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/*",
+        "https://indeed.com/*",
+        "https://www.indeed.com/*",
+        "https://au.indeed.com/*",
+        "https://www.seek.com.au/*",
+        "https://www.seek.co.nz/*",
+        "https://www.glassdoor.com/*",
+        "https://*.greenhouse.io/*",
+        "https://*.lever.co/*",
+        "https://*.workday.com/*",
+        "https://*.myworkdayjobs.com/*",
+        "https://*.ashbyhq.com/*",
+        "https://*.smartrecruiters.com/*",
+        "https://*.bamboohr.com/*",
+        "https://*.jobvite.com/*",
+        "https://*.taleo.net/*"
+      ],
+      "js": [
+        "content/reader.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
