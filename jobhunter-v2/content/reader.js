@@ -155,25 +155,29 @@ function highlightKeywords(container) {
   // Apply fresh highlights
   applyHighlightsToContainer(container);
 
-  // Watch for LinkedIn re-renders and re-apply
-  // LinkedIn replaces description HTML when switching jobs
-  hlObserver = new MutationObserver((mutations) => {
-    // Only re-highlight if the container itself was modified (not by us)
-    const relevantChange = mutations.some(m =>
-      m.addedNodes.length > 0 &&
-      ![...m.addedNodes].every(n => n.nodeType === 3) // not just text nodes we added
-    );
-    if (relevantChange && hlEnabled) {
-      // Debounce re-highlight
-      clearTimeout(hlObserver._timer);
-      hlObserver._timer = setTimeout(() => {
-        const fresh = getDescriptionContainer();
-        if (fresh) {
-          clearHighlights();
-          applyHighlightsToContainer(fresh);
-        }
-      }, 400);
-    }
+  // Track text length to detect REAL content changes vs trivial DOM mutations
+  // (LinkedIn's React fires dozens of DOM mutations for images, analytics, etc.
+  //  which used to reset the debounce timer before highlights could be re-applied)
+  let baseTextLen = (container.innerText || "").length;
+  let reHighlightTimer = null;
+
+  hlObserver = new MutationObserver(() => {
+    if (!hlEnabled) return;
+    clearTimeout(reHighlightTimer);
+    reHighlightTimer = setTimeout(() => {
+      const fresh = getDescriptionContainer();
+      if (!fresh) return;
+      const newLen = (fresh.innerText || "").length;
+      // Only re-highlight if text content changed substantially
+      // (our own marks don't change innerText length, but a full re-render does)
+      if (Math.abs(newLen - baseTextLen) > 80) {
+        baseTextLen = newLen;
+        highlightKeywords(fresh);
+      } else if (!fresh.querySelector("." + HIGHLIGHT_CLASS)) {
+        // Marks were wiped (e.g. LinkedIn re-rendered) but text is same — re-apply only
+        applyHighlightsToContainer(fresh);
+      }
+    }, 800);
   });
   hlObserver.observe(container, { childList: true, subtree: true });
 }
@@ -181,11 +185,22 @@ function highlightKeywords(container) {
 // ── Find the job description container ───────────────────────────────────────
 function getDescriptionContainer() {
   const selMap = {
-    linkedin:  ["#job-details", ".jobs-description__content", ".jobs-description"],
-    indeed:    ["#jobDescriptionText", ".jobsearch-jobDescriptionText"],
-    seek:      ["[data-automation='jobAdDetails']"],
-    glassdoor: [".jobDescriptionContent"],
-    other:     ["[class*='description']", "main", "article"]
+    // LinkedIn selectors ordered from most-specific/current to fallback
+    linkedin:  [
+      "#job-details",
+      ".jobs-description__content",
+      ".jobs-description",
+      ".job-view-layout",
+      "[class*='job-details']",
+      ".scaffold-layout__detail"
+    ],
+    indeed:    ["#jobDescriptionText", ".jobsearch-jobDescriptionText", "[class*='jobDescription']"],
+    seek:      ["[data-automation='jobAdDetails']", "[class*='jobDescription']"],
+    glassdoor: [".jobDescriptionContent", "[class*='JobDescription']"],
+    other:     [
+      "[class*='description']", "[class*='job-detail']",
+      "[class*='jobDescription']", "main", "article"
+    ]
   };
   const sels = selMap[SITE] || selMap.other;
   for (const sel of sels) {
@@ -299,7 +314,15 @@ function analyseNow(fromClick = false) {
 
     // Highlight regardless of whether jobId changed
     const container = getDescriptionContainer();
-    if (container) highlightKeywords(container);
+    if (container) {
+      highlightKeywords(container);
+    } else {
+      // Container not ready yet — retry once more after 2s
+      setTimeout(() => {
+        const c2 = getDescriptionContainer();
+        if (c2 && hlEnabled) highlightKeywords(c2);
+      }, 2000);
+    }
 
     // Only re-send analysis if job actually changed
     if (currentId === lastJobId && !fromClick) return;
@@ -314,8 +337,11 @@ function analyseNow(fromClick = false) {
 }
 
 // ── Only activate on job sites ───────────────────────────────────────────────
-const IS_JOB_SITE = ["linkedin.com","indeed.com","seek.com","glassdoor.com"]
-  .some(d => location.hostname.includes(d));
+const IS_JOB_SITE = [
+  "linkedin.com","indeed.com","seek.com","glassdoor.com",
+  "greenhouse.io","lever.co","workday.com","myworkdayjobs.com",
+  "ashbyhq.com","smartrecruiters.com","bamboohr.com","jobvite.com","taleo.net"
+].some(d => location.hostname.includes(d));
 
 if (!IS_JOB_SITE) {
   // Not a job site — do nothing, exit silently
@@ -337,7 +363,15 @@ new MutationObserver(() => {
     lastUrl = location.href;
     lastJobId = null;
     clearHighlights();
-    setTimeout(() => analyseNow(false), 1000);
+    // Wait longer (1.8s) for SPA to finish rendering the new job description
+    // then retry once more if container is still null at 3.5s
+    setTimeout(() => analyseNow(false), 1800);
+    setTimeout(() => {
+      const container = getDescriptionContainer();
+      if (container && !container.querySelector("." + HIGHLIGHT_CLASS)) {
+        highlightKeywords(container);
+      }
+    }, 3500);
   }
 }).observe(document.body, { childList: true, subtree: true });
 

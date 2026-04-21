@@ -80,6 +80,10 @@ function fetchAndAnalyse() {
       if (!res?.result) { showNoJobPage("Analysis failed."); return; }
       currentResult = res.result;
       renderAnalyser();
+      // Trigger highlights in the content script after every successful analysis
+      chrome.tabs.sendMessage(activeTabId, { type: "HIGHLIGHT_NOW" }, () => {
+        if (chrome.runtime.lastError) {} // ignore if content script isn't ready
+      });
     });
   });
 }
@@ -93,6 +97,10 @@ chrome.runtime.onMessage.addListener(msg => {
       if (res?.result) {
         currentResult = res.result;
         renderAnalyser();
+        // Trigger highlights after auto-push too
+        chrome.tabs.sendMessage(activeTabId, { type: "HIGHLIGHT_NOW" }, () => {
+          if (chrome.runtime.lastError) {}
+        });
       }
     });
   }
